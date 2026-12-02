@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Button from '@/components/common/Button';
-import { Search, Check, Asterisk, User, Mail, Smartphone, MapPin, GraduationCap, Calendar } from 'lucide-react';
+import { Search, Check, Asterisk, User, MapPin, GraduationCap, Calendar } from 'lucide-react';
 import { PlayerRegistrationData } from '@/types/registration';
 import FileUpload from '@/components/common/FileUpload';
 import { useAadhaarDigilocker } from './useAadhaarDigilocker';
@@ -256,11 +256,10 @@ const PlayerRegistrationForm = () => {
 
   const [districts, setDistricts] = useState<{ id: string, name: string }[]>([]);
   const [taluks, setTaluks] = useState<{ id: string, name: string }[]>([]);
-  const [clubs, setClubs] = useState<{ id: string, name: string, email: string, mobileNumber: string, tempId?: string, permanentId?: string }[]>([]);
-  const [coaches, setCoaches] = useState<{ id: string, fullName: string, email: string, mobileNumber: string, tempId?: string, permanentId?: string }[]>([]);
-  const [academyType, setAcademyType] = useState<"CLUB" | "COACH" | "NONE">("NONE");
-  const [clubSearchId, setClubSearchId] = useState("");
-  const [coachSearchId, setCoachSearchId] = useState("");
+  // All approved clubs and coaches: a player's coach or club may be in another district.
+  const [clubs, setClubs] = useState<{ id: string, name: string, tempId?: string, permanentId?: string, district?: { name: string } }[]>([]);
+  const [coaches, setCoaches] = useState<{ id: string, fullName: string, mobileNumber: string, tempId?: string, permanentId?: string, district?: { name: string } }[]>([]);
+  const [coachSearch, setCoachSearch] = useState("");
 
   const [formData, setFormData] = useState<PlayerRegistrationData>({
     districtId: '',
@@ -288,6 +287,10 @@ const PlayerRegistrationForm = () => {
     degreeDepartment: '',
     clubId: '',
     coachId: '',
+    rootCoach: '',
+    representing: 'DISTRICT',
+    representingDistrictId: '',
+    representingUnit: '',
     schoolName: '',
     grade: '',
     areaOfInterest: '',
@@ -304,8 +307,14 @@ const PlayerRegistrationForm = () => {
     const fetchData = async () => {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:9000/api';
       try {
-        const response = await fetch(`${apiUrl}/districts`);
-        if (response.ok) setDistricts(await response.json());
+        const [districtRes, coachRes, clubRes] = await Promise.all([
+          fetch(`${apiUrl}/districts`),
+          fetch(`${apiUrl}/coaches`),
+          fetch(`${apiUrl}/clubs`)
+        ]);
+        if (districtRes.ok) setDistricts(await districtRes.json());
+        if (coachRes.ok) setCoaches(await coachRes.json());
+        if (clubRes.ok) setClubs(await clubRes.json());
       } catch (err) {
         console.error("Failed to fetch initial data:", err);
       }
@@ -313,36 +322,24 @@ const PlayerRegistrationForm = () => {
     fetchData();
   }, []);
 
-
-
-
-
   const selectDistrict = async (districtId: string, preselectTaluk?: { id: string, name: string }) => {
     setFormData(prev => ({
       ...prev,
       districtId,
       talukId: preselectTaluk?.id ?? '',
       taluk: preselectTaluk?.name ?? '',
-      coachId: '',
-      clubId: ''
+      // Representing district starts as the residing district until the player picks another
+      representingDistrictId: !prev.representingDistrictId || prev.representingDistrictId === prev.districtId ? districtId : prev.representingDistrictId,
     }));
     setTaluks([]);
-    setCoaches([]);
-    setClubs([]);
 
     if (districtId) {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:9000/api';
       try {
-        const [talukRes, coachRes, clubRes] = await Promise.all([
-          fetch(`${apiUrl}/districts/${districtId}/taluks`),
-          fetch(`${apiUrl}/coaches?districtId=${districtId}`),
-          fetch(`${apiUrl}/clubs?districtId=${districtId}`)
-        ]);
+        const talukRes = await fetch(`${apiUrl}/districts/${districtId}/taluks`);
         if (talukRes.ok) setTaluks(await talukRes.json());
-        if (coachRes.ok) setCoaches(await coachRes.json());
-        if (clubRes.ok) setClubs(await clubRes.json());
       } catch (err) {
-        console.error("Failed to fetch taluks or coaches:", err);
+        console.error("Failed to fetch taluks:", err);
       }
     }
   };
@@ -467,6 +464,22 @@ const PlayerRegistrationForm = () => {
     }
     if (!/^[6-9][0-9]{9}$/.test(formData.mobileNumber)) {
       setError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    if (formData.rootCoach.trim().length < 2) {
+      setError("Please enter your root coach's name.");
+      return;
+    }
+    if (!formData.coachId) {
+      setError("Please select your current coach.");
+      return;
+    }
+    if (formData.representing === "DISTRICT" && !formData.representingDistrictId) {
+      setError("Please select the district you represent.");
+      return;
+    }
+    if (formData.representing === "UNIT" && formData.representingUnit.trim().length < 2) {
+      setError("Please enter the unit you represent.");
       return;
     }
 
@@ -959,108 +972,142 @@ const PlayerRegistrationForm = () => {
             </div>
           </section>
 
-          {/* Academy Information */}
+          {/* Coach & Representation */}
           <section className="bg-white border border-[#DEE2E6] rounded-sm overflow-hidden shadow-sm">
-            <SectionHeader title="Academy Information" />
+            <SectionHeader title="Coach & Representation" />
             <div className="p-8 pt-2 space-y-8">
-              <div className="flex flex-col gap-4">
-                <label className="text-xs font-bold text-gray-800">Register under (Optional)</label>
-                <div className="flex gap-6">
-                  <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-700">
-                    <input type="radio" name="academyType" value="NONE" checked={academyType === "NONE"} onChange={(e) => { setAcademyType("NONE"); setFormData(prev => ({...prev, clubId: '', coachId: ''})); }} className="accent-[#FF7400]" /> None
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {/* Root coach: the first coach, by name (may not be registered) */}
+                <div className="flex flex-col gap-2 w-full">
+                  <label className="text-xs font-bold text-gray-800 flex items-center gap-1">
+                    Root Coach <RequiredSymbol />
                   </label>
-                  <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-700">
-                    <input type="radio" name="academyType" value="CLUB" checked={academyType === "CLUB"} onChange={(e) => { setAcademyType("CLUB"); setFormData(prev => ({...prev, coachId: ''})); }} className="accent-[#FF7400]" /> Club
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-700">
-                    <input type="radio" name="academyType" value="COACH" checked={academyType === "COACH"} onChange={(e) => { setAcademyType("COACH"); setFormData(prev => ({...prev, clubId: ''})); }} className="accent-[#FF7400]" /> Coach
-                  </label>
+                  <input
+                    name="rootCoach"
+                    list="root-coach-names"
+                    value={formData.rootCoach}
+                    onChange={handleInputChange}
+                    placeholder="Name of the coach who first taught you"
+                    className="w-full px-4 py-3 bg-white border border-[#DEE2E6] rounded text-sm focus:outline-none focus:border-[#FF7400] focus:ring-1 focus:ring-[#FF7400]/20 transition-all"
+                  />
+                  <datalist id="root-coach-names">
+                    {coaches.map(c => <option key={c.id} value={c.fullName} />)}
+                  </datalist>
+                  <p className="text-xs text-gray-500">The coach who first taught you judo. Pick from the list or type the name.</p>
+                </div>
+
+                {/* Organization (club): optional */}
+                <div className="flex flex-col gap-2 w-full">
+                  <label className="text-xs font-bold text-gray-800">Organization (Club) <span className="font-normal text-gray-400">(optional)</span></label>
+                  <select
+                    name="clubId"
+                    value={formData.clubId}
+                    onChange={handleInputChange}
+                    className="w-full px-4 py-3 bg-white border border-[#DEE2E6] rounded text-sm focus:outline-none focus:border-[#FF7400] focus:ring-1 focus:ring-[#FF7400]/20 transition-all text-gray-700"
+                  >
+                    <option value="">None</option>
+                    {clubs.map(c => (
+                      <option key={c.id} value={c.id}>{c.name}{c.district?.name ? ` — ${c.district.name}` : ""}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
-              {academyType === "CLUB" && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                    <InputField
-                      label="Enter Club Unique ID"
-                      name="clubSearchId"
-                      placeholder="e.g. TNJA-C-001"
-                      value={clubSearchId}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-                        const val = e.target.value;
-                        setClubSearchId(val);
-                        const match = clubs.find(c => 
-                          c.tempId?.toLowerCase() === val.toLowerCase() || 
-                          c.permanentId?.toLowerCase() === val.toLowerCase() ||
-                          c.id === val
-                        );
-                        if (match) {
-                          setFormData(prev => ({ ...prev, clubId: match.id }));
-                        }
-                      }}
-                    />
-                    <SelectField
-                      label="Or Select Your Club"
-                      name="clubId"
-                      options={clubs.map(c => ({ label: c.name || (c as any).fullName, value: c.id }))}
-                      value={formData.clubId}
-                      onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
-                        handleInputChange(e);
-                        setClubSearchId("");
-                      }}
-                    />
-                  </div>
-                  {formData.clubId && clubs.find(c => c.id === formData.clubId) && (
-                    <div className="p-4 bg-orange-50 border border-orange-100 rounded text-sm text-gray-700 flex flex-col gap-2">
-                      <p><strong>Club Found:</strong> {clubs.find(c => c.id === formData.clubId)?.name || (clubs.find(c => c.id === formData.clubId) as any)?.fullName}</p>
-                      <p className="flex items-center gap-2"><Mail size={16} /> {clubs.find(c => c.id === formData.clubId)?.email}</p>
-                      <p className="flex items-center gap-2"><Smartphone size={16} /> {clubs.find(c => c.id === formData.clubId)?.mobileNumber}</p>
+              {/* Current coach: a registered coach, searchable by name, Coach ID or mobile */}
+              <div className="flex flex-col gap-2 w-full">
+                <label className="text-xs font-bold text-gray-800 flex items-center gap-1">
+                  Current Coach <RequiredSymbol />
+                </label>
+                {(() => {
+                  const selected = coaches.find(c => c.id === formData.coachId);
+                  if (selected) {
+                    return (
+                      <div className="flex items-center justify-between gap-4 p-4 bg-orange-50 border border-orange-100 rounded text-sm text-gray-700">
+                        <div>
+                          <p className="font-bold text-gray-900">{selected.fullName}</p>
+                          <p className="text-xs text-gray-500">
+                            {[selected.permanentId || selected.tempId, selected.district?.name].filter(Boolean).join(" · ")}
+                          </p>
+                        </div>
+                        <button type="button" onClick={() => setFormData(prev => ({ ...prev, coachId: '' }))} className="text-xs font-bold text-[#FF7400] underline">
+                          Change
+                        </button>
+                      </div>
+                    );
+                  }
+                  const q = coachSearch.trim().toLowerCase();
+                  const matches = q.length < 2 ? [] : coaches.filter(c =>
+                    c.fullName?.toLowerCase().includes(q) ||
+                    c.tempId?.toLowerCase().includes(q) ||
+                    c.permanentId?.toLowerCase().includes(q) ||
+                    c.mobileNumber?.includes(q)
+                  ).slice(0, 8);
+                  return (
+                    <div className="relative">
+                      <input
+                        value={coachSearch}
+                        onChange={(e) => setCoachSearch(e.target.value)}
+                        placeholder="Search your coach by name, Coach ID or mobile number"
+                        className="w-full px-4 py-3 bg-white border border-[#DEE2E6] rounded text-sm focus:outline-none focus:border-[#FF7400] focus:ring-1 focus:ring-[#FF7400]/20 transition-all"
+                      />
+                      {q.length >= 2 && (
+                        <ul className="mt-1 border border-[#DEE2E6] rounded bg-white divide-y divide-gray-100 max-h-72 overflow-y-auto">
+                          {matches.map(c => (
+                            <li key={c.id}>
+                              <button type="button" onClick={() => { setFormData(prev => ({ ...prev, coachId: c.id })); setCoachSearch(""); }}
+                                className="w-full text-left px-4 py-2.5 text-sm hover:bg-orange-50">
+                                <span className="font-semibold text-gray-900">{c.fullName}</span>
+                                <span className="text-xs text-gray-500"> · {[c.permanentId || c.tempId, c.district?.name].filter(Boolean).join(" · ")}</span>
+                              </button>
+                            </li>
+                          ))}
+                          {matches.length === 0 && <li className="px-4 py-2.5 text-sm text-gray-500">No registered coach found. Ask your coach for their TNJA Coach ID.</li>}
+                        </ul>
+                      )}
                     </div>
-                  )}
-                </div>
-              )}
+                  );
+                })()}
+                <p className="text-xs text-gray-500">The coach who trains you now. They must be registered with TNJA.</p>
+              </div>
 
-              {academyType === "COACH" && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                    <InputField
-                      label="Enter Coach Unique ID"
-                      name="coachSearchId"
-                      placeholder="e.g. TNJA-CO-001"
-                      value={coachSearchId}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-                        const val = e.target.value;
-                        setCoachSearchId(val);
-                        const match = coaches.find(c => 
-                          c.tempId?.toLowerCase() === val.toLowerCase() || 
-                          c.permanentId?.toLowerCase() === val.toLowerCase() ||
-                          c.id === val
-                        );
-                        if (match) {
-                          setFormData(prev => ({ ...prev, coachId: match.id }));
-                        }
-                      }}
-                    />
+              {/* Representing: a district or a unit */}
+              <div className="flex flex-col gap-4">
+                <label className="text-xs font-bold text-gray-800 flex items-center gap-1">
+                  Representing <RequiredSymbol />
+                </label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-700">
+                    <input type="radio" name="representing" value="DISTRICT" checked={formData.representing === "DISTRICT"}
+                      onChange={() => setFormData(prev => ({ ...prev, representing: "DISTRICT" }))} className="accent-[#FF7400]" /> District
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-700">
+                    <input type="radio" name="representing" value="UNIT" checked={formData.representing === "UNIT"}
+                      onChange={() => setFormData(prev => ({ ...prev, representing: "UNIT" }))} className="accent-[#FF7400]" /> Unit
+                  </label>
+                </div>
+                <div className="md:w-1/2">
+                  {formData.representing === "DISTRICT" ? (
                     <SelectField
-                      label="Or Select Your Coach"
-                      name="coachId"
-                      options={coaches.map(c => ({ label: c.fullName || (c as any).name, value: c.id }))}
-                      value={formData.coachId}
-                      onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
-                        handleInputChange(e);
-                        setCoachSearchId("");
-                      }}
+                      label="Representing District"
+                      name="representingDistrictId"
+                      required
+                      options={districts.map(d => ({ label: d.name, value: d.id }))}
+                      value={formData.representingDistrictId}
+                      onChange={handleInputChange}
                     />
-                  </div>
-                  {formData.coachId && coaches.find(c => c.id === formData.coachId) && (
-                    <div className="p-4 bg-orange-50 border border-orange-100 rounded text-sm text-gray-700 flex flex-col gap-2">
-                      <p><strong>Coach Found:</strong> {coaches.find(c => c.id === formData.coachId)?.fullName || (coaches.find(c => c.id === formData.coachId) as any)?.name}</p>
-                      <p className="flex items-center gap-2"><Mail size={16} /> {coaches.find(c => c.id === formData.coachId)?.email}</p>
-                      <p className="flex items-center gap-2"><Smartphone size={16} /> {coaches.find(c => c.id === formData.coachId)?.mobileNumber}</p>
-                    </div>
+                  ) : (
+                    <InputField
+                      label="Representing Unit"
+                      name="representingUnit"
+                      required
+                      placeholder="e.g. Police, Railways, a college or department team"
+                      value={formData.representingUnit}
+                      onChange={handleInputChange}
+                    />
                   )}
                 </div>
-              )}
+                <p className="text-xs text-gray-500">Who you play for in tournaments. It can differ from the district you live in.</p>
+              </div>
             </div>
           </section>
 

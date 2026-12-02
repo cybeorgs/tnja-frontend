@@ -29,6 +29,7 @@ import MapLinkField from "@/components/common/MapLinkField";
 import { eventDayCount } from "@/components/common/EventScheduleFields";
 import AgeGroupPicker from "@/components/features/AgeGroupPicker";
 import EntryFeeField from "@/components/features/EntryFeeField";
+import BeltEligibilityField from "@/components/features/BeltEligibilityField";
 import { tournamentAgeGroups } from "@/utils/tournamentCategories";
 import { levelLabel } from "@/utils/tournamentLevel";
 
@@ -720,7 +721,7 @@ export default function AdminTournamentsPage() {
       ageTo: String(t.ageTo ?? "100"),
       category: categoryArr,
       gender: t.gender || "BOTH",
-      allowBPL: t.allowBPL ?? false,
+      allowBPL: Number(t.entryFee) === 0 ? false : (t.allowBPL ?? false),
       beltEligibility: t.beltEligibility || "",
       level: t.level || "DISTRICT",
       levelOther: t.levelOther || "",
@@ -1381,21 +1382,21 @@ export default function AdminTournamentsPage() {
 
                   <div>
                     <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Belt Eligibility</label>
-                    <input
-                      type="text" value={formData.beltEligibility}
-                      onChange={e => setFormData({ ...formData, beltEligibility: e.target.value })}
-                      placeholder="e.g. Yellow belt and above"
+                    <BeltEligibilityField
+                      value={formData.beltEligibility}
+                      onChange={(beltEligibility) => setFormData((prev: any) => ({ ...prev, beltEligibility }))}
                       className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF7400]/50"
                     />
                   </div>
 
                   <EntryFeeField
                     value={formData.entryFee}
-                    onChange={(entryFee) => setFormData((prev: any) => ({ ...prev, entryFee }))}
+                    onChange={(entryFee) => setFormData((prev: any) => ({ ...prev, entryFee, allowBPL: entryFee === "0" ? false : prev.allowBPL }))}
                     inputClassName="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF7400]/50"
                   />
 
 
+                  {formData.entryFee !== "0" && (
                   <div className="md:col-span-2 flex items-center gap-3">
                     <input
                       type="checkbox" id="bpl_create" checked={formData.allowBPL}
@@ -1411,6 +1412,7 @@ export default function AdminTournamentsPage() {
                       Allow BPL Students to Register for Free
                     </label>
                   </div>
+                  )}
 
                   <div className="md:col-span-2">
                     <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Description *</label>
@@ -1663,21 +1665,21 @@ export default function AdminTournamentsPage() {
 
                   <div>
                     <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Belt Eligibility</label>
-                    <input
-                      type="text" value={editFormData.beltEligibility}
-                      onChange={e => setEditFormData({ ...editFormData, beltEligibility: e.target.value })}
-                      placeholder="e.g. Yellow belt and above"
+                    <BeltEligibilityField
+                      value={editFormData.beltEligibility}
+                      onChange={(beltEligibility) => setEditFormData((prev: any) => ({ ...prev, beltEligibility }))}
                       className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF7400]/50"
                     />
                   </div>
 
                   <EntryFeeField
                     value={editFormData.entryFee}
-                    onChange={(entryFee) => setEditFormData((prev: any) => ({ ...prev, entryFee }))}
+                    onChange={(entryFee) => setEditFormData((prev: any) => ({ ...prev, entryFee, allowBPL: entryFee === "0" ? false : prev.allowBPL }))}
                     inputClassName="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF7400]/50"
                   />
 
 
+                  {editFormData.entryFee !== "0" && (
                   <div className="md:col-span-2 flex items-center gap-3">
                     <input
                       type="checkbox" id="bpl_edit" checked={editFormData.allowBPL}
@@ -1693,6 +1695,7 @@ export default function AdminTournamentsPage() {
                       Allow BPL Students to Register for Free
                     </label>
                   </div>
+                  )}
 
                 </div>
 

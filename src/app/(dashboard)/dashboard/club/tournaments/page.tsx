@@ -32,6 +32,7 @@ import MapLinkField, { MapLink } from "@/components/common/MapLinkField";
 import { eventDayCount } from "@/components/common/EventScheduleFields";
 import AgeGroupPicker from "@/components/features/AgeGroupPicker";
 import EntryFeeField from "@/components/features/EntryFeeField";
+import BeltEligibilityField from "@/components/features/BeltEligibilityField";
 import { tournamentAgeGroups } from "@/utils/tournamentCategories";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:9000/api";
@@ -340,7 +341,7 @@ export default function ClubTournamentsPage() {
       ageTo: String(tournament.ageTo || 100),
       category: tournamentAgeGroups(tournament.category),
       gender: tournament.gender || "BOTH",
-      allowBPL: tournament.allowBPL || false,
+      allowBPL: Number(tournament.entryFee) === 0 ? false : (tournament.allowBPL || false),
       beltEligibility: tournament.beltEligibility || "",
       bannerImage: tournament.bannerImage || "", mapLink: tournament.mapLink || "",
       level: level,
@@ -1146,21 +1147,23 @@ export default function ClubTournamentsPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Belt Eligibility</label>
-                    <input type="text" value={formData.beltEligibility} onChange={(e) => setFormData({ ...formData, beltEligibility: e.target.value })}
-                      placeholder="e.g. Yellow belt and above" className="w-full px-6 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF7400]/50 transition-all" />
+                    <BeltEligibilityField value={formData.beltEligibility} onChange={(beltEligibility) => setFormData((prev: any) => ({ ...prev, beltEligibility }))}
+                      className="w-full px-6 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF7400]/50 transition-all" />
                   </div>
                   <EntryFeeField
                     value={formData.entryFee}
-                    onChange={(entryFee) => setFormData((prev: any) => ({ ...prev, entryFee }))}
+                    onChange={(entryFee) => setFormData((prev: any) => ({ ...prev, entryFee, allowBPL: entryFee === "0" ? false : prev.allowBPL }))}
                     inputClassName="w-full px-6 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF7400]/50 transition-all"
                   />
 
 
+                  {formData.entryFee !== "0" && (
                   <div className="md:col-span-2 flex items-center gap-3 mt-4">
                     <input type="checkbox" id="allowBpl_create" checked={formData.allowBPL} onChange={(e) => setFormData({ ...formData, allowBPL: e.target.checked })}
                       className="w-5 h-5 accent-[#FF7400]" />
                     <label htmlFor="allowBpl_create" className="text-sm font-bold text-slate-700">Allow BPL Students to Register for Free</label>
                   </div>
+                  )}
                   <div className="md:col-span-2">
                     <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Description</label>
                     <textarea required value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -1334,20 +1337,22 @@ export default function ClubTournamentsPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Belt Eligibility</label>
-                    <input type="text" value={editData.beltEligibility} onChange={(e) => setEditData({ ...editData, beltEligibility: e.target.value })}
-                      placeholder="e.g. Yellow belt and above" className="w-full px-6 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF7400]/50 transition-all" />
+                    <BeltEligibilityField value={editData.beltEligibility} onChange={(beltEligibility) => setEditData((prev: any) => ({ ...prev, beltEligibility }))}
+                      className="w-full px-6 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF7400]/50 transition-all" />
                   </div>
                   <EntryFeeField
                     value={editData.entryFee}
-                    onChange={(entryFee) => setEditData((prev: any) => ({ ...prev, entryFee }))}
+                    onChange={(entryFee) => setEditData((prev: any) => ({ ...prev, entryFee, allowBPL: entryFee === "0" ? false : prev.allowBPL }))}
                     inputClassName="w-full px-6 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF7400]/50 transition-all"
                   />
 
+                  {editData.entryFee !== "0" && (
                   <div className="md:col-span-2 flex items-center gap-3 mt-4">
                     <input type="checkbox" id="allowBpl_edit" checked={editData.allowBPL} onChange={(e) => setEditData({ ...editData, allowBPL: e.target.checked })}
                       className="w-5 h-5 accent-[#FF7400]" />
                     <label htmlFor="allowBpl_edit" className="text-sm font-bold text-slate-700">Allow BPL Students to Register for Free</label>
                   </div>
+                  )}
                   <div className="md:col-span-2 mt-2">
                     <EventBannerField value={editData.bannerImage} onChange={(url) => setEditData(prev => ({ ...prev, bannerImage: url }))} />
                   </div>

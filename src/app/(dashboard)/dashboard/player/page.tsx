@@ -24,6 +24,7 @@ import {
   Medal,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { payMembershipFee } from "@/lib/membershipPayment";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:9000/api";
 
@@ -141,17 +142,6 @@ async function fetchDashboard(): Promise<{ dashboard: Dashboard; editRequest: Ed
   return { dashboard, editRequest: req?.id ? { id: req.id, status: req.status } : null };
 }
 
-function loadRazorpayScript(): Promise<boolean> {
-  return new Promise((resolve) => {
-    if ((window as unknown as { Razorpay?: unknown }).Razorpay) return resolve(true);
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
-
 export default function PlayerDashboard() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -201,49 +191,11 @@ export default function PlayerDashboard() {
     if (!data) return;
     setPaying(true);
     setNotice(null);
-    try {
-      if (!(await loadRazorpayScript())) throw new Error("Razorpay SDK failed to load.");
-      // The backend derives the applicant from the token and the fee from settings.
-      const orderRes = await fetch(`${API_BASE}/application/create-order`, { method: "POST", headers: authHeaders() });
-      const order = await orderRes.json();
-      if (!orderRes.ok) throw new Error(order.error || "Failed to create order");
-
-      const checkout = new (window as unknown as { Razorpay: new (o: object) => { open: () => void } }).Razorpay({
-        key: order.keyId,
-        amount: order.amount,
-        currency: order.currency,
-        name: "Tamil Nadu Judo Association",
-        description: "Membership Registration Fee",
-        order_id: order.orderId,
-        handler: async (response: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {
-          try {
-            const verifyRes = await fetch(`${API_BASE}/application/verify-payment`, {
-              method: "POST",
-              headers: { ...authHeaders(), "Content-Type": "application/json" },
-              body: JSON.stringify(response),
-            });
-            const verify = await verifyRes.json();
-            if (!verifyRes.ok) throw new Error(verify.error || "Verification failed");
-            if (verify.status === "PENDING") {
-              setNotice({ text: "Payment received and awaiting confirmation from the bank. Your Player ID will be issued and emailed to you shortly.", type: "success" });
-              load();
-              return;
-            }
-            alert("Payment successful! Your Player ID has been issued. You will now be logged out. Log in with your new Player ID to change your password.");
-            localStorage.clear();
-            window.location.href = "/login";
-          } catch (err) {
-            setNotice({ text: `Payment verification failed: ${(err as Error).message}`, type: "error" });
-          }
-        },
-        theme: { color: "#FF7400" },
-      });
-      checkout.open();
-    } catch (err) {
-      setNotice({ text: (err as Error).message || "Payment initialization failed", type: "error" });
-    } finally {
-      setPaying(false);
-    }
+    await payMembershipFee({
+      onPending: (text) => { setNotice({ text, type: "success" }); load(); },
+      onError: (text) => setNotice({ text, type: "error" }),
+    });
+    setPaying(false);
   };
 
   const requestEdit = async () => {

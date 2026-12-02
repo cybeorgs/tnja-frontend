@@ -27,8 +27,16 @@ export interface PlayerRegistrationData {
   areaOfInterest: string;
   areaOfStudy: string;
   preferLocation: string;
+  /** Organization (club), optional */
   clubId?: string;
+  /** Current coach (a registered coach), required */
   coachId?: string;
+  /** The coach who first trained the player, by name, required */
+  rootCoach: string;
+  /** Who the player plays for */
+  representing: "DISTRICT" | "UNIT";
+  representingDistrictId: string;
+  representingUnit: string;
   profilePhoto?: string;
   incomeProof?: string;
   bplProof?: string;

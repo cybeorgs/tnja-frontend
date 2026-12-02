@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 export interface Taluk { id: string, name: string }
-export interface PincodeMatch { district: { id: string, name: string }, taluks: Taluk[] }
+export interface PincodeMatch { district: { id: string, name: string }, taluks: Taluk[], postOffices?: string[] }
 
 type Hint = { text: string, tone: 'info' | 'error' };
 

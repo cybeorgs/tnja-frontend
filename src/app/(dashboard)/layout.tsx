@@ -5,6 +5,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { TNJA_LOGO } from "@/constants/brand";
+import MembershipPaywall from "@/components/features/MembershipPaywall";
+import CompleteProfile from "@/components/features/onboarding/CompleteProfile";
 import {
   LayoutDashboard,
   User,
@@ -28,6 +30,8 @@ import {
   CalendarCheck,
   Inbox,
   UserCheck,
+  Loader2,
+  KeyRound,
 } from "lucide-react";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:9000/api";
@@ -103,6 +107,34 @@ export default function DashboardLayout({
   const pathname = usePathname();
 
   const [isMounted, setIsMounted] = useState(false);
+  // Players see only these steps, on every dashboard URL, until they're done:
+  // imported players complete their profile (with DigiLocker Aadhaar) first; anyone unpaid pays the membership fee.
+  const [membershipChecked, setMembershipChecked] = useState(false);
+  const [gate, setGate] = useState<
+    | { step: "PROFILE" }
+    | { step: "PAYMENT"; name: string; fee: number; playerId?: string; imported: boolean }
+    | null
+  >(null);
+
+  const checkMembership = () =>
+    fetch(`${API_BASE}/players/me/dashboard`, { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const state = data?.membership?.state;
+        if (state === "PROFILE_INCOMPLETE") setGate({ step: "PROFILE" });
+        else if (state === "PAYMENT_DUE") {
+          setGate({
+            step: "PAYMENT",
+            name: data.player?.fullName || localStorage.getItem("userName") || "",
+            fee: data.membership.fee,
+            playerId: data.player?.playerId,
+            imported: !!data.membership.imported,
+          });
+        } else setGate(null);
+      })
+      // If the check itself fails, don't lock the player out; the backend still enforces payment where it matters.
+      .catch(() => setGate(null))
+      .finally(() => setMembershipChecked(true));
 
   const switchView = async (view: "OFFICE" | "COACH") => {
     setIsSwitchingView(true);
@@ -158,6 +190,9 @@ export default function DashboardLayout({
     if (role) setUserRole(role);
     if (name) setUserName(name);
     if (status) setUserStatus(status);
+
+    if (role === "PLAYER") checkMembership();
+    else setMembershipChecked(true);
 
     // Coaches: pick up an office assigned (or removed) since they logged in.
     const storedOffice = localStorage.getItem("officeRole");
@@ -247,6 +282,20 @@ export default function DashboardLayout({
 
   if (!isMounted) return null;
 
+  if (!membershipChecked) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <Loader2 className="w-10 h-10 text-[#FF7400] animate-spin" />
+      </div>
+    );
+  }
+
+  // The forced first-login password change (Player ID holders) stays reachable; everything else waits for the gate.
+  if (gate && pathname !== "/dashboard/change-password") {
+    if (gate.step === "PROFILE") return <CompleteProfile onDone={checkMembership} />;
+    return <MembershipPaywall name={gate.name} fee={gate.fee} playerId={gate.playerId} imported={gate.imported} onPaid={checkMembership} />;
+  }
+
   const isPresident = userRole && [
     "STATE_PRESIDENT", "ZONE_PRESIDENT", "DISTRICT_PRESIDENT"
   ].includes(userRole);
@@ -281,6 +330,7 @@ export default function DashboardLayout({
       ],
     } as (typeof adminNavItems)[number]);
     adminNavItems.push({ name: "Configuration", href: "/dashboard/admin/configuration", icon: SlidersHorizontal });
+    adminNavItems.push({ name: "Imported Players", href: "/dashboard/admin/imported-players", icon: KeyRound });
     // Super Admin / CEO can decide coach/club requests on a coach's or club's behalf.
     adminNavItems.push({ name: "Student Requests", href: "/dashboard/requests", icon: Inbox });
   }

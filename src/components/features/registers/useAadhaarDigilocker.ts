@@ -18,10 +18,28 @@ export const DIGILOCKER_CHANNEL = 'tnja-digilocker';
 
 type Status = 'idle' | 'starting' | 'waiting' | 'verified';
 
+/** The address on the Aadhaar (any part may be missing). */
+export interface AadhaarAddress {
+  house: string | null; street: string | null; landmark: string | null; locality: string | null;
+  /** Village / town / city */
+  vtc: string | null; postOffice: string | null; subDistrict: string | null;
+  district: string | null; state: string | null; pincode: string | null;
+}
+export interface AadhaarDetails { name: string | null; gender: string | null; dateOfBirth: string | null; address?: AadhaarAddress | null }
+
 // Aadhaar verification through DigiLocker (UIDAI discontinued the Aadhaar OTP API).
 // DigiLocker opens in a popup so the half-filled form is kept; we poll the backend
 // until the user has consented, then receive the aadhaarVerificationToken.
-export function useAadhaarDigilocker() {
+// `startPath` lets a logged-in player verify the Aadhaar already on their record (the public
+// registration start refuses any Aadhaar that is already registered); the token is sent with it.
+export function useAadhaarDigilocker({ startPath = '/auth/aadhaar/digilocker/start', withAuth = false, onVerified }: {
+  startPath?: string;
+  withAuth?: boolean;
+  /** Called once with what DigiLocker returned (name, gender, date of birth and the Aadhaar address) */
+  onVerified?: (details: AadhaarDetails) => void;
+} = {}) {
+  const onVerifiedRef = useRef(onVerified);
+  useEffect(() => { onVerifiedRef.current = onVerified; });
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState<string | null>(null);
   const [authorizationUrl, setAuthorizationUrl] = useState<string | null>(null);
@@ -55,9 +73,12 @@ export function useAadhaarDigilocker() {
     setStatus('starting');
     setError(null);
     try {
-      const res = await fetch(`${apiUrl}/auth/aadhaar/digilocker/start`, {
+      const res = await fetch(`${apiUrl}${startPath}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(withAuth && { Authorization: `Bearer ${localStorage.getItem('token')}` }),
+        },
         body: JSON.stringify({ aadhaarNumber, email: email || undefined })
       });
       const data = await res.json();
@@ -106,6 +127,7 @@ export function useAadhaarDigilocker() {
         if (data.status === 'verified') {
           stop(null);
           setVerificationToken(data.aadhaarVerificationToken);
+          if (data.aadhaarDetails) onVerifiedRef.current?.(data.aadhaarDetails);
           setStatus('verified');
           return;
         }

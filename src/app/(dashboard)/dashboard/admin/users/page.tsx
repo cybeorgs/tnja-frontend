@@ -1361,6 +1361,13 @@ export default function UserManagementPage() {
                     </div>
                   </div>
 
+                  {importType === "STUDENT" && importResults.successCount > 0 && (
+                    <div className="p-4 bg-blue-50 text-blue-800 rounded-2xl border border-blue-100 text-xs">
+                      Each imported player is being emailed their own username and password. Track progress, and see players without an email,
+                      on <a href="/dashboard/admin/imported-players" className="font-bold underline">Imported Players</a>.
+                    </div>
+                  )}
+
                   {importResults.defaultPassword && (
                     <div className="p-4 bg-amber-50 text-amber-800 rounded-2xl border border-amber-100 text-xs">
                       <span className="font-bold">Default login password for imported accounts: </span>
